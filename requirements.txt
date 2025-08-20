@@ -1,0 +1,2 @@
+lnetatmo>=4.0.0
+paho-mqtt>=1.6

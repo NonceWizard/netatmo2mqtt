@@ -1,0 +1,55 @@
+# /etc/systemd/system/netatmo2mqtt.service
+# Runs the Netatmo → MQTT publisher as a dedicated, least‑privileged system user.
+# Assumes code lives under: /home/netatmo2mqtt/netatmo2mqtt
+# Assumes a Python virtualenv at: /home/netatmo2mqtt/netatmo2mqtt/venv
+# If you change paths, update WorkingDirectory, ExecStart, ReadWritePaths, and ConditionPathExists.
+
+[Unit]
+Description=Netatmo → MQTT Publisher
+# Make sure networking is fully up before we start
+After=network-online.target
+Wants=network-online.target
+# Fail fast if credentials are missing; protects from starting with a bad state
+ConditionPathExists=/home/netatmo2mqtt/netatmo2mqtt/credentials.json
+
+[Service]
+Type=simple
+
+# Run as the dedicated service user (no login shell); keep files owned by this user only
+User=netatmo2mqtt
+Group=netatmo2mqtt
+
+# Where the script and virtualenv live
+WorkingDirectory=/home/netatmo2mqtt/netatmo2mqtt
+
+# Choose verbosity; can be overridden via EnvironmentFile as LOG_LEVEL=DEBUG, etc.
+Environment=LOG_LEVEL=INFO
+
+# Launch using the venv's Python; -u = unbuffered for timely logs
+ExecStart=/home/netatmo2mqtt/netatmo2mqtt/venv/bin/python -u /home/netatmo2mqtt/netatmo2mqtt/netatmo2mqtt.py --log-level ${LOG_LEVEL}
+
+# Restart on failure to keep the bridge 24×7
+Restart=always
+RestartSec=10
+
+# ---- Security hardening (tighten/loosen as needed) ----
+# Disallow gaining new privileges (e.g., via setuid binaries)
+NoNewPrivileges=true
+# Mount most of the system read‑only for this service
+ProtectSystem=strict
+# Make the user’s home directory read‑only (we’ll explicitly allow writes below)
+ProtectHome=read-only
+# Give the service a private /tmp so it can’t interfere with other services
+PrivateTmp=true
+# Allow writes ONLY to the project directory (needed for token rotation & logs if you write there)
+ReadWritePaths=/home/netatmo2mqtt/netatmo2mqtt
+
+# Journald logging (default) — adjust if you forward logs elsewhere
+StandardOutput=journal
+StandardError=journal
+
+# Allow a bit of time for graceful shutdown when stopping/restarting the service
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target
